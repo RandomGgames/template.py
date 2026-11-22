@@ -31,7 +31,39 @@ def setup_logging(
     console_message_format: str = "%(message)s",
     file_message_format: str = "%(asctime)s.%(msecs)03d [%(levelname)s] %(message)s",
 ) -> Path | None:
-    """Configures file and console logging and prunes old logs for this script."""
+    """
+    Configure console and optional file logging for this script.
+
+    Existing handlers on this module's logger are closed and replaced. When
+    file logging is enabled, logs are written to ``log_folder`` and old logs
+    for this script are pruned according to ``max_log_files`` and
+    ``max_log_age``.
+
+    To put logs in a script-specific folder under the user's AppData Temp
+    directory, pass ``Path(f"~/AppData/Local/Temp/{Path(__file__).stem}")``.
+
+    Args:
+        log_folder: Directory for log files. Relative paths are resolved from
+            the current working directory.
+        console_level: Minimum severity level written to the console.
+        file_level: Minimum severity level written to the log file.
+        enable_file_logging: Whether to create a log file. Console logging
+            remains enabled when this is ``False``.
+        max_log_files: Maximum number of this script's log files to keep, or
+            ``None`` to disable count-based pruning.
+        max_log_age: Remove this script's logs older than this duration, or
+            ``None`` to disable age-based pruning.
+        date_format: Date format used in file log timestamps.
+        console_message_format: Logging format string for console messages.
+        file_message_format: Logging format string for file messages.
+
+    Returns:
+        The created log file path, or ``None`` when file logging is disabled.
+
+    Raises:
+        ValueError: If ``max_log_files`` is less than 1 or ``max_log_age`` is
+            negative.
+    """
     if max_log_files is not None and max_log_files < 1:
         raise ValueError("max_log_files must be at least 1 or None.")
     if max_log_age is not None and max_log_age < timedelta(0):
@@ -96,7 +128,7 @@ def setup_logging(
 if __name__ == "__main__":
     exit_code = 0
     try:
-        setup_logging(max_log_files=10)  # Use `log_folder=Path(f"~/AppData/Local/Temp/{Path(__file__).stem}")` to get something like C:\Users\YourName\AppData\Local\Temp\{script_file_name}
+        setup_logging(max_log_files=10)
         main()
 
     except KeyboardInterrupt:
@@ -109,5 +141,5 @@ if __name__ == "__main__":
         logger.exception("A fatal error has occurred: %s", e)
         exit_code = 1
 
-    # input("Press Enter to exit...") # Uncomment to keep console open after script run
+    # input("Press Enter to exit...")
     sys.exit(exit_code)
