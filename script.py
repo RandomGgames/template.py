@@ -131,8 +131,8 @@ if __name__ == "__main__":
     try:
         setup_logging(max_log_files=10)
 
-        logging.getLogger("urllib3").setLevel(logging.WARNING)
-        logging.getLogger("requests").setLevel(logging.WARNING)
+        # logging.getLogger("urllib3").setLevel(logging.WARNING)
+        # logging.getLogger("requests").setLevel(logging.WARNING)
 
         main()
 
