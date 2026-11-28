@@ -34,7 +34,7 @@ def setup_logging(
     """
     Configure console and optional file logging for this script.
 
-    Existing handlers on this module's logger are closed and replaced. When
+    Existing handlers on the root logger are closed and replaced. When
     file logging is enabled, logs are written to ``log_folder`` and old logs
     for this script are pruned according to ``max_log_files`` and
     ``max_log_age``.
@@ -69,18 +69,19 @@ def setup_logging(
     if max_log_age is not None and max_log_age < timedelta(0):
         raise ValueError("max_log_age must be non-negative or None.")
 
-    for handler in logger.handlers[:]:
-        handler.close()
-        logger.removeHandler(handler)
+    root_logger = logging.getLogger()
 
-    logger.propagate = False
-    logger.setLevel(logging.DEBUG)
+    for handler in root_logger.handlers[:]:
+        handler.close()
+        root_logger.removeHandler(handler)
+
+    root_logger.setLevel(logging.DEBUG)
 
     # Console Handler (always active)
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setLevel(console_level)
     console_handler.setFormatter(logging.Formatter(console_message_format))
-    logger.addHandler(console_handler)
+    root_logger.addHandler(console_handler)
 
     log_path: Path | None = None
 
@@ -96,7 +97,7 @@ def setup_logging(
         file_handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
         file_handler.setLevel(file_level)
         file_handler.setFormatter(logging.Formatter(file_message_format, datefmt=date_format))
-        logger.addHandler(file_handler)
+        root_logger.addHandler(file_handler)
 
         # Prune old logs specific to this script
         if max_log_files is not None or max_log_age is not None:
@@ -112,7 +113,7 @@ def setup_logging(
                             old_log.unlink()
                             script_logs.remove(old_log)
                     except OSError:
-                        logger.warning("Failed to remove old log file: %s", old_log)
+                        root_logger.warning("Failed to remove old log file: %s", old_log)
 
             if max_log_files is not None:
                 while len(script_logs) > max_log_files:
@@ -120,7 +121,7 @@ def setup_logging(
                     try:
                         oldest.unlink()
                     except OSError:
-                        logger.warning("Failed to remove old log file: %s", oldest)
+                        root_logger.warning("Failed to remove old log file: %s", oldest)
 
     return log_path
 
@@ -129,6 +130,10 @@ if __name__ == "__main__":
     exit_code = 0
     try:
         setup_logging(max_log_files=10)
+
+        logging.getLogger("urllib3").setLevel(logging.WARNING)
+        logging.getLogger("requests").setLevel(logging.WARNING)
+
         main()
 
     except KeyboardInterrupt:
