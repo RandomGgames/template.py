@@ -8,6 +8,7 @@
 
 from datetime import datetime, timedelta
 from pathlib import Path
+import argparse
 import logging
 import sys
 
@@ -16,7 +17,9 @@ __version__ = "0.0.0"
 logger = logging.getLogger(__name__)
 
 
-def main() -> None:
+def main(args: argparse.Namespace) -> None:
+    # logger.info("Input path: %s", args.input)
+    # logger.info("Dry run: %s", args.dry_run)
     logger.info("Code goes here")
 
 
@@ -53,7 +56,7 @@ def setup_logging(
             ``None`` to disable count-based pruning.
         max_log_age: Remove this script's logs older than this duration, or
             ``None`` to disable age-based pruning.
-        date_format: Date format used in file log timestamps.
+        date_format: Date format used in console and file log timestamps.
         console_message_format: Logging format string for console messages.
         file_message_format: Logging format string for file messages.
 
@@ -79,7 +82,7 @@ def setup_logging(
     # Console Handler (always active)
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setLevel(console_level)
-    console_handler.setFormatter(logging.Formatter(console_message_format))
+    console_handler.setFormatter(logging.Formatter(console_message_format, datefmt=date_format))
     logger.addHandler(console_handler)
 
     log_path: Path | None = None
@@ -126,10 +129,17 @@ def setup_logging(
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="Run the script.")
+    parser.add_argument("--verbose", action="store_true", help="Show debug messages in the console.")
+    parser.add_argument("--version", action="version", version=__version__)
+    # parser.add_argument("--input", type=Path, required=True, help="Path to the input file.")
+    # parser.add_argument("--dry-run", action="store_true", help="Show what would be done without making changes.")
+    args = parser.parse_args()
+
     exit_code = 0
     try:
-        setup_logging(max_log_files=10)
-        main()
+        setup_logging(max_log_files=10, console_level=logging.DEBUG if args.verbose else logging.INFO, console_message_format="%(asctime)s [%(levelname)s] %(message)s" if args.verbose else "%(message)s")
+        main(args)
 
     except KeyboardInterrupt:
         print()
