@@ -29,7 +29,7 @@ def setup_logging(
     console_level: int = logging.INFO,
     file_level: int = logging.DEBUG,
     enable_file_logging: bool = True,
-    max_log_files: int | None = 30,
+    max_log_files: int | None = None,
     max_log_age: timedelta | None = None,
     date_format: str = "%Y-%m-%dT%H:%M:%S",
     console_message_format: str = "%(message)s",
@@ -134,7 +134,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Run the script.")
     parser.add_argument("--verbose", action="store_true", help="Show debug messages in the console.")
     parser.add_argument("--version", action="version", version=__version__)
-    # parser.add_argument("--input", type=Path, required=True, help="Path to the input file.")
     # parser.add_argument("--dry-run", action="store_true", help="Show what would be done without making changes.")
     args = parser.parse_args()
 
