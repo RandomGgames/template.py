@@ -18,9 +18,11 @@ logger = logging.getLogger(__name__)
 
 
 def main(args: argparse.Namespace) -> None:
-    # logger.info("Input path: %s", args.input)
-    # logger.info("Dry run: %s", args.dry_run)
     logger.debug("Inputs: %s", ", ".join(f"{name}={value!r}" for name, value in vars(args).items()))
+
+    # if "input" in args and args.input.is_file():
+    #     raise ValueError(f"Input file not found: {args.input}")
+
     logger.info("Code goes here")
 
 
@@ -92,7 +94,8 @@ def setup_logging(
     # Optional File Handler
     if enable_file_logging:
         script_stem = Path(__file__).stem
-        timestamp = datetime.now().strftime("%Y%m%dT%H%M%S")
+        # Microseconds stop two runs in the same second from overwriting one log.
+        timestamp = datetime.now().strftime("%Y%m%dT%H%M%S%f")
 
         log_dir = Path(log_folder).expanduser().resolve()
         log_dir.mkdir(parents=True, exist_ok=True)
@@ -130,27 +133,52 @@ def setup_logging(
     return log_path
 
 
-if __name__ == "__main__":
+def define_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Run the script.")
-    parser.add_argument("--verbose", action="store_true", help="Show debug messages in the console.")
-    parser.add_argument("--version", action="version", version=__version__)
-    # parser.add_argument("--dry-run", action="store_true", help="Show what would be done without making changes.")
-    args = parser.parse_args()
 
-    exit_code = 0
+    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--dry-run", action="store_true", help="Show what would be done without making changes.")
+
+    # parser.add_argument("input", type=Path, help="File to read.")
+    # parser.add_argument("-o", "--output", type=Path, default=Path("output.txt"), help="File to write.")
+
+    noise = parser.add_mutually_exclusive_group()
+    noise.add_argument("-v", "--verbose", action="store_true", help="Show debug messages in the console.")
+    noise.add_argument("-q", "--quiet", action="store_true", help="Show only errors in the console.")
+
+    parser.add_argument("--log-dir", type=Path, default=Path("Logs"), help="Log folder (default: %(default)s).")
+
+    return parser.parse_args(argv)
+
+
+def cli(argv: list[str] | None = None) -> int:
+    """Parse arguments, set up logging, run main() and return the exit code."""
+    args = define_args(argv)
+    log_path = None
     try:
-        setup_logging(max_log_files=10, console_level=logging.DEBUG if args.verbose else logging.INFO, console_message_format="%(asctime)s [%(levelname)s] %(message)s" if args.verbose else "%(message)s")
+        log_path = setup_logging(
+            log_folder=args.log_dir,
+            max_log_files=10,
+            console_level=logging.DEBUG if args.verbose else logging.ERROR if args.quiet else logging.INFO,
+            console_message_format="%(asctime)s [%(levelname)s] %(message)s" if args.verbose else "%(message)s",
+        )
         main(args)
+        return 0
 
     except KeyboardInterrupt:
         print()
         logger.warning("Operation interrupted by user.")
-        exit_code = 130
+        return 130
 
     except Exception as e:
         print()
         logger.exception("A fatal error has occurred: %s", e)
-        exit_code = 1
+        if log_path:
+            logger.error("Log file: %s", log_path)
+        return 1
 
+
+if __name__ == "__main__":
+    exit_code = cli()
     # input("Press Enter to exit...")
     sys.exit(exit_code)
