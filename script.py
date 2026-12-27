@@ -4,9 +4,7 @@
 {How to use the script}
 """
 
-from datetime import date
-from datetime import datetime
-from datetime import timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 import argparse
