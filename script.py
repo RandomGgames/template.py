@@ -4,7 +4,9 @@
 {How to use the script}
 """
 
-from datetime import datetime, timedelta
+from datetime import date
+from datetime import datetime
+from datetime import timedelta
 from pathlib import Path
 from typing import Literal
 import argparse
@@ -20,10 +22,28 @@ logger = logging.getLogger(__name__)
 def main(args: argparse.Namespace) -> None:
     logger.debug("Inputs: %s", ", ".join(f"{name}={value!r}" for name, value in vars(args).items()))
 
-    # if "input" in args and args.input.is_file():
-    #     raise ValueError(f"Input file not found: {args.input}")
+    # if hasattr(args, "input") and not args.input.is_file():
+    #     raise FileNotFoundError(f"Input file not found: {args.input}")
 
     logger.info("Code goes here")
+
+
+def define_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Run the script.")
+
+    parser.add_argument("--version", action="version", version=__version__)
+    parser.add_argument("--dry-run", action="store_true", help="Show what would be done without making changes.")
+
+    noise = parser.add_mutually_exclusive_group()
+    noise.add_argument("-v", "--verbose", action="store_true", help="Show debug messages in the console.")
+    noise.add_argument("-q", "--quiet", action="store_true", help="Show only errors in the console.")
+
+    parser.add_argument("--log-dir", type=Path, help="Override the default log folder.")
+
+    # parser.add_argument("input", type=Path, help="File to read.")
+    # parser.add_argument("-o", "--output", type=Path, default=Path("output.txt"), help="File to write.")
+
+    return parser.parse_args(argv)
 
 
 def setup_logging(
@@ -41,73 +61,94 @@ def setup_logging(
     """
     Configure console and optional file logging for this script.
 
-    Existing handlers on the root logger are closed and replaced.
+    Existing root logger handlers are closed and replaced.
 
     File logging supports two modes:
-
-    - ``per_run``: Create a new timestamped log file for each execution.
-    - ``per_day``: Append to a date-specific log file, automatically switching
+    - per_run: Create a new timestamped log file for each execution.
+    - per_day: Append to a date-specific log file, automatically switching
       files when a log message is emitted on a new calendar day.
 
-    When file logging is enabled, logs are written to ``log_folder``.
-    Existing logs for this script are pruned according to ``max_log_files``
-    and ``max_log_age`` measured from modification time. The active log file
-    is never pruned. File logs include DEBUG and higher by default.
+    Existing logs for this script are pruned according to max_log_files
+    and max_log_age, measured from modification time. The active log file
+    is never pruned.
 
     Args:
-        log_mode: File logging strategy. Either ``"per_run"`` or ``"per_day"``.
-        log_folder: Directory for log files. Relative paths are resolved from
-            the current working directory.
+        log_mode: File logging strategy. Either "per_run" or "per_day".
+        log_folder: Directory for log files. Relative paths are resolved
+            from the current working directory.
         console_level: Minimum severity level written to the console.
-        file_level: Minimum severity level written to the log file. Defaults
-            to ``DEBUG``.
-        enable_file_logging: Whether to create a log file. Console logging
-            remains enabled when this is ``False``.
+        file_level: Minimum severity level written to the log file.
+        enable_file_logging: Whether to create a log file.
         max_log_files: Maximum number of this script's log files to keep.
-            ``None`` disables count-based pruning.
+            None disables count-based pruning.
         max_log_age: Remove this script's logs older than this duration.
-            ``None`` disables age-based pruning.
-        date_format: Date format used in console and file log timestamps.
+            None disables age-based pruning.
+        date_format: Date format used in log timestamps.
         console_message_format: Logging format string for console messages.
         file_message_format: Logging format string for file messages.
 
     Returns:
-        The initial log file path, or ``None`` when file logging is disabled.
-        In per-day mode, the active file path changes when the date changes.
+        The initial log file path, or None when file logging is disabled.
+        In per_day mode, the active file path changes when the date changes.
 
     Raises:
-        ValueError: If ``log_mode`` is invalid, ``max_log_files`` is less
-            than 1, or ``max_log_age`` is negative.
+        TypeError: If configuration types are invalid.
+        ValueError: If configuration values are invalid.
+        OSError: If the log directory or log file cannot be created.
     """
+    # Validate configuration
+    if not isinstance(log_mode, str):
+        raise TypeError("log_mode must be a string.")
     if log_mode not in ("per_run", "per_day"):
         raise ValueError("log_mode must be 'per_run' or 'per_day'.")
-    if max_log_files is not None and max_log_files < 1:
-        raise ValueError("max_log_files must be at least 1 or None.")
-    if max_log_age is not None and max_log_age < timedelta(0):
-        raise ValueError("max_log_age must be non-negative or None.")
+    if max_log_files is not None:
+        if isinstance(max_log_files, bool) or not isinstance(max_log_files, int):
+            raise TypeError("max_log_files must be an integer or None.")
+        if max_log_files < 1:
+            raise ValueError("max_log_files must be at least 1 or None.")
+    if max_log_age is not None:
+        if not isinstance(max_log_age, timedelta):
+            raise TypeError("max_log_age must be a timedelta or None.")
+        if max_log_age < timedelta(0):
+            raise ValueError("max_log_age must be non-negative or None.")
+    if isinstance(console_level, bool) or not isinstance(console_level, int):
+        raise TypeError("console_level must be an integer.")
+    if isinstance(file_level, bool) or not isinstance(file_level, int):
+        raise TypeError("file_level must be an integer.")
+    if not isinstance(enable_file_logging, bool):
+        raise TypeError("enable_file_logging must be a boolean.")
 
     root_logger = logging.getLogger()
-
-    for handler in root_logger.handlers[:]:
-        root_logger.removeHandler(handler)
-        handler.close()
-
     root_logger.setLevel(logging.DEBUG)
 
-    # Console Handler (always active)
+    # Configure console handler
     console_handler = logging.StreamHandler(sys.stdout)
     console_handler.setLevel(console_level)
     console_handler.setFormatter(logging.Formatter(console_message_format, datefmt=date_format))
     root_logger.addHandler(console_handler)
 
-    log_path: Path | None = None
+    # Close existing handlers
+    for handler in root_logger.handlers[:]:
+        if handler is console_handler:
+            continue
 
-    # Optional File Handler
-    if enable_file_logging:
+        root_logger.removeHandler(handler)
+
+        try:
+            handler.close()
+        except Exception:
+            root_logger.exception("Failed to close existing logging handler.")
+
+    if not enable_file_logging:
+        root_logger.debug("File logging disabled.")
+        return None
+
+    try:
         script_stem = SCRIPT_NAME
-
         log_dir = Path(log_folder).expanduser().resolve()
         log_dir.mkdir(parents=True, exist_ok=True)
+
+        root_logger.debug("Log directory: %s", log_dir)
 
         def prune_logs(active_path: Path) -> None:
             """Remove old log files belonging to this script."""
@@ -115,14 +156,14 @@ def setup_logging(
                 return
 
             script_suffix = f"_{script_stem}"
-            script_logs = sorted(
+            script_logs = [
                 path for path in log_dir.glob("*.log")
                 if path.name == f"{script_stem}.log" or path.stem.endswith(script_suffix)
-            )
+            ]
 
             # Age-based pruning
             if max_log_age is not None:
-                expiration_time = (datetime.now().timestamp() - max_log_age.total_seconds())
+                expiration_time = datetime.now().timestamp() - max_log_age.total_seconds()
 
                 for old_log in script_logs[:]:
                     if old_log == active_path:
@@ -132,30 +173,48 @@ def setup_logging(
                         if old_log.stat().st_mtime < expiration_time:
                             old_log.unlink()
                             script_logs.remove(old_log)
+                            root_logger.debug("Removed expired log: %s", old_log)
+
+                    except FileNotFoundError:
+                        script_logs.remove(old_log)
+
                     except OSError:
-                        root_logger.warning("Failed to remove old log file: %s", old_log)
+                        root_logger.exception("Failed to remove expired log: %s", old_log)
 
             # Count-based pruning
             if max_log_files is not None:
-                try:
-                    script_logs.sort(key=lambda path: path.stat().st_mtime)
-                except OSError as error:
-                    root_logger.warning("Failed to inspect logs for count-based pruning: %s", error)
-                    return
+                log_times = []
 
-                while len(script_logs) > max_log_files:
-                    oldest = next((p for p in script_logs if p != active_path), None)
+                for path in script_logs:
+                    try:
+                        log_times.append((path, path.stat().st_mtime))
+                    except FileNotFoundError:
+                        continue
+                    except OSError:
+                        root_logger.exception("Failed to inspect log file: %s", path)
+
+                log_times.sort(key=lambda item: item[1])
+
+                while len(log_times) > max_log_files:
+                    oldest = next((item for item in log_times if item[0] != active_path), None)
 
                     if oldest is None:
                         break
 
-                    script_logs.remove(oldest)
+                    oldest_path = oldest[0]
 
                     try:
-                        oldest.unlink()
+                        oldest_path.unlink()
+                        root_logger.debug("Removed old log: %s", oldest_path)
+                    except FileNotFoundError:
+                        pass
                     except OSError:
-                        root_logger.warning("Failed to remove old log file: %s", oldest)
+                        root_logger.exception("Failed to remove old log: %s", oldest_path)
+                        break
 
+                    log_times.remove(oldest)
+
+        # Create file handler
         if log_mode == "per_run":
             # Microseconds prevent runs started in the same second
             # from overwriting each other's logs.
@@ -163,7 +222,7 @@ def setup_logging(
             log_path = log_dir / f"{timestamp}_{script_stem}.log"
             file_handler = logging.FileHandler(log_path, mode="w", encoding="utf-8")
 
-        elif log_mode == "per_day":
+        else:  # "per day"
             class DailyFileHandler(logging.FileHandler):
                 """Switch log files when the local calendar date changes."""
 
@@ -173,7 +232,7 @@ def setup_logging(
                     super().__init__(initial_path, mode="a", encoding="utf-8")
 
                 @staticmethod
-                def path_for_date(log_date) -> Path:
+                def path_for_date(log_date: date) -> Path:
                     return log_dir / f"{log_date.strftime('%Y%m%d')}_{script_stem}.log"
 
                 def emit(self, record: logging.LogRecord) -> None:
@@ -205,38 +264,27 @@ def setup_logging(
             file_handler = DailyFileHandler()
             log_path = Path(file_handler.baseFilename)
 
+        # Configure file handler
         file_handler.setLevel(file_level)
         file_handler.setFormatter(logging.Formatter(file_message_format, datefmt=date_format))
         root_logger.addHandler(file_handler)
 
-        # Prune old logs after initializing the active file.
+        root_logger.debug("File logging initialized: %s", log_path)
+
+        # Prune old logs after initializing the active file
         prune_logs(log_path)
 
-    return log_path
+        return log_path
 
-
-def define_args(argv: list[str] | None = None) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description="Run the script.")
-
-    parser.add_argument("--version", action="version", version=__version__)
-    parser.add_argument("--dry-run", action="store_true", help="Show what would be done without making changes.")
-
-    # parser.add_argument("input", type=Path, help="File to read.")
-    # parser.add_argument("-o", "--output", type=Path, default=Path("output.txt"), help="File to write.")
-
-    noise = parser.add_mutually_exclusive_group()
-    noise.add_argument("-v", "--verbose", action="store_true", help="Show debug messages in the console.")
-    noise.add_argument("-q", "--quiet", action="store_true", help="Show only errors in the console.")
-
-    parser.add_argument("--log-dir", type=Path, help="Override the default log folder.")
-
-    return parser.parse_args(argv)
+    except Exception:
+        root_logger.exception("Failed to initialize file logging.")
+        raise
 
 
 def cli(argv: list[str] | None = None) -> int:
     """Parse arguments, set up logging, run main() and return the exit code."""
     args = define_args(argv)
-    log_path = None
+    log_path: Path | None = None
     try:
         log_path = setup_logging(
             log_mode="per_run",
@@ -253,9 +301,9 @@ def cli(argv: list[str] | None = None) -> int:
         logger.warning("Operation interrupted by user.")
         return 130
 
-    except Exception as e:
+    except Exception:
         print()
-        logger.exception("A fatal error has occurred: %s", e)
+        logger.exception("A fatal error has occurred.")
         if log_path:
             logger.error("Log file: %s", log_path)
         return 1
