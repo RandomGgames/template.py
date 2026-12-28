@@ -171,7 +171,6 @@ def setup_logging(
                         if old_log.stat().st_mtime < expiration_time:
                             old_log.unlink()
                             script_logs.remove(old_log)
-                            root_logger.debug("Removed expired log: %s", old_log)
 
                     except FileNotFoundError:
                         script_logs.remove(old_log)
@@ -203,7 +202,6 @@ def setup_logging(
 
                     try:
                         oldest_path.unlink()
-                        root_logger.debug("Removed old log: %s", oldest_path)
                     except FileNotFoundError:
                         pass
                     except OSError:
@@ -267,8 +265,6 @@ def setup_logging(
         file_handler.setFormatter(logging.Formatter(file_message_format, datefmt=date_format))
         root_logger.addHandler(file_handler)
 
-        root_logger.debug("File logging initialized: %s", log_path)
-
         # Prune old logs after initializing the active file
         prune_logs(log_path)
 
@@ -286,11 +282,28 @@ def cli(argv: list[str] | None = None) -> int:
     try:
         log_path = setup_logging(
             log_mode="per_run",
-            log_folder=Path(__file__).resolve().parent / "Logs" if args.log_dir is None else args.log_dir,
+            log_folder=Path(__file__).resolve().parent / "Logs" if args.log_dir is None else args.log_dir,  # Delete for release, replace with: log_folder=args.log_dir,
             max_log_files=10,
             console_level=logging.DEBUG if args.verbose else logging.ERROR if args.quiet else logging.INFO,
             console_message_format="%(asctime)s [%(levelname)s] %(message)s" if args.verbose else "%(message)s",
         )
+        print(f"Log file path: \"{log_path}\"")
+        noisy_loggers = [
+            "asyncio",
+            "boto3",
+            "botocore",
+            "httpcore",
+            "httpx",
+            "matplotlib",
+            "paramiko",
+            "PIL",
+            "requests",
+            "selenium",
+            "sqlalchemy",
+            "urllib3",
+        ]
+        for name in noisy_loggers:
+            logging.getLogger(name).setLevel(logging.WARNING)
         main(args)
         return 0
 
