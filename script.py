@@ -46,7 +46,7 @@ def define_args(argv: list[str] | None = None) -> argparse.Namespace:
 
 def setup_logging(
     log_mode: Literal["per_run", "per_day"] = "per_run",
-    log_folder: Path = Path(r"C:\ProgramData\RandomGgames") / SCRIPT_NAME / "Logs",
+    log_folder: str | Path = Path(r"C:\ProgramData\RandomGgames") / SCRIPT_NAME / "Logs",
     console_level: int = logging.INFO,
     file_level: int = logging.DEBUG,
     enable_file_logging: bool = True,
@@ -115,6 +115,17 @@ def setup_logging(
         raise TypeError("file_level must be an integer.")
     if not isinstance(enable_file_logging, bool):
         raise TypeError("enable_file_logging must be a boolean.")
+    if enable_file_logging:
+        if log_folder is None:
+            raise ValueError("log_folder cannot be None when file logging is enabled.")
+        if not isinstance(log_folder, (str, Path)):
+            raise TypeError("log_folder must be a string or Path.")
+    if not isinstance(date_format, str):
+        raise TypeError("date_format must be a string.")
+    if not isinstance(console_message_format, str):
+        raise TypeError("console_message_format must be a string.")
+    if not isinstance(file_message_format, str):
+        raise TypeError("file_message_format must be a string.")
 
     root_logger = logging.getLogger()
     root_logger.setLevel(logging.DEBUG)
@@ -278,16 +289,27 @@ def setup_logging(
 def cli(argv: list[str] | None = None) -> int:
     """Parse arguments, set up logging, run main() and return the exit code."""
     args = define_args(argv)
-    log_path: Path | None = None
+    testing = True
     try:
-        log_path = setup_logging(
-            log_mode="per_run",
-            log_folder=Path(__file__).resolve().parent / "Logs" if args.log_dir is None else args.log_dir,  # Delete for release, replace with: log_folder=args.log_dir,
-            max_log_files=10,
-            console_level=logging.DEBUG if args.verbose else logging.ERROR if args.quiet else logging.INFO,
-            console_message_format="%(asctime)s [%(levelname)s] %(message)s" if args.verbose else "%(message)s",
-        )
-        print(f"Log file path: \"{log_path}\"")
+        if not testing:
+            log_path = setup_logging(
+                log_mode="per_run",
+                log_folder=Path(r"C:\ProgramData\RandomGgames") / SCRIPT_NAME / "Logs" if args.log_dir is None else args.log_dir,
+                console_level=logging.DEBUG if args.verbose else logging.ERROR if args.quiet else logging.INFO,
+                max_log_files=128,
+                max_log_age=timedelta(days=366),
+                console_message_format="%(asctime)s [%(levelname)s] %(message)s" if args.verbose else "%(message)s",
+            )
+        else:
+            log_path = setup_logging(
+                log_mode="per_run",
+                log_folder=Path(__file__).resolve().parent / "Logs" if args.log_dir is None else args.log_dir,
+                console_level=logging.DEBUG,
+                max_log_files=5,
+                console_message_format="%(asctime)s [%(levelname)s] %(message)s",
+            )
+        if log_path is not None:
+            print(f"Log file path: \"{log_path}\"")
         noisy_loggers = [
             "asyncio",
             "boto3",
