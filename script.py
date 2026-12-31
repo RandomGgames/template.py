@@ -277,7 +277,6 @@ def cli(argv: list[str] | None = None) -> int:
         #     max_log_files=128,
         #     max_log_age=timedelta(days=366),
         # )
-
         log_path = setup_logging(
             date_format="%Y-%m-%dT%H:%M:%S",
             enable_console_logging=True,
